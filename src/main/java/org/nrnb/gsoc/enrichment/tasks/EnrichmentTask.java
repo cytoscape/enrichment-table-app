@@ -173,8 +173,10 @@ public class EnrichmentTask extends AbstractTask implements ObservableTask {
 				} else{
 					canonicalName = network.getDefaultNodeTable().getRow(node.getSUID()).get(ModelUtils.getNetGeneIDColumn(network), String.class);
 				}
-				nodeNameList.add(canonicalName);
-				enrichmentNodesMap.put(canonicalName, node.getSUID());
+				if(canonicalName!=null && canonicalName.length()>0){
+					nodeNameList.add(canonicalName);
+					enrichmentNodesMap.put(canonicalName, node.getSUID());
+				}
 			}
 		} else{
 			nodeList = network.getNodeList();

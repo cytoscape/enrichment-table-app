@@ -542,6 +542,7 @@ public class ModelUtils {
         if (enrichmentArray == null) {
             return null;
         }
+        List<Set<String>> queryGenes = getQueryGenes(response, nodeNameList);
         List<EnrichmentTerm> results = new ArrayList<>();
         for(Object enrObject : enrichmentArray){
             JSONObject enr = (JSONObject) enrObject;
@@ -613,10 +614,15 @@ public class ModelUtils {
                     if((genes.get(i)).toString().length()>2){
                         evidenceCodes.addAll(Arrays.stream(genes.get(i).toString().substring(1, genes.get(i).toString().length() - 1)
                                 .split(",")).collect(Collectors.toList()));
-                        String enrGeneNodeName = nodeNameList.get(i);
-                        final Long nodeSUID = enrichmentNodesMap.get(enrGeneNodeName);
-                        currNodeList.add(nodeSUID);
-                        currGeneList.add(nodeNameList.get(i));
+                        if(i >= queryGenes.size()) {
+                            continue;
+                        }
+                        for(String nodeName : queryGenes.get(i)) {
+                            if(!currGeneList.contains(nodeName)) {
+                                currGeneList.add(nodeName);
+                                currNodeList.add(enrichmentNodesMap.get(nodeName));
+                            }
+                        }
                     }
                 }
                 currTerm.setGenes(currGeneList);
@@ -627,6 +633,50 @@ public class ModelUtils {
             //System.out.println(currTerm.getDescription());
         }
         return results;
+    }
+
+    /**
+     * The "intersections" of a term have one entry for each gene that gProfiler recognized, not for each name in the
+     * query. Names that are unknown, ambiguous or duplicated have no entry, so the names must be looked up in the
+     * metadata of the response.
+     *
+     * @param response JSON response from gProfiler
+     * @param nodeNameList names that were sent in the query
+     * @return for each position in "intersections", the names in the query that stand for that gene
+     */
+    private static List<Set<String>> getQueryGenes(JSONObject response, List<String> nodeNameList) {
+        List<Set<String>> queryGenes = new ArrayList<>();
+        JSONObject query = getObject(getObject(getObject(getObject(response, "meta"), "genes_metadata"), "query"), "query_1");
+        JSONObject mapping = getObject(query, "mapping");
+        if (mapping == null || !(query.get("ensgs") instanceof JSONArray)) {
+            logger.warn("GProfiler response has no gene metadata, intersecting genes are not available");
+            return queryGenes;
+        }
+
+        // gProfiler changes the names to upper case, and splits them at white space
+        Map<String, Set<String>> nodeNames = new HashMap<>();
+        for (String nodeName : nodeNameList) {
+            for (String part : nodeName.trim().split("\\s+")) {
+                nodeNames.computeIfAbsent(part.toUpperCase(Locale.ROOT), k -> new LinkedHashSet<>()).add(nodeName);
+            }
+        }
+
+        Map<Object, Set<String>> geneToNodeNames = new HashMap<>();
+        for (Object name : mapping.keySet()) {
+            Set<String> names = nodeNames.getOrDefault(name.toString().toUpperCase(Locale.ROOT), Collections.emptySet());
+            for (Object gene : (JSONArray) mapping.get(name)) {
+                geneToNodeNames.computeIfAbsent(gene, k -> new LinkedHashSet<>()).addAll(names);
+            }
+        }
+        for (Object gene : (JSONArray) query.get("ensgs")) {
+            queryGenes.add(geneToNodeNames.getOrDefault(gene, Collections.emptySet()));
+        }
+        return queryGenes;
+    }
+
+    private static JSONObject getObject(JSONObject json, String key) {
+        Object value = json == null ? null : json.get(key);
+        return value instanceof JSONObject ? (JSONObject) value : null;
     }
 
     //Network information getters and setters
