@@ -2,13 +2,13 @@ name: Github Action to update JAR
 
 on:
   push:
-    branches: [ "master", "main" ]
+    branches: [ "master" ]
     paths:
       - "src/main/**.java"
       - .github/workflows/jar_build.yml
       - pom.xml
   pull_request:
-    branches: [ "master", "main" ]
+    branches: [ "master" ]
     paths:
       - "src/main/**.java"
       - .github/workflows/jar_build.yml
